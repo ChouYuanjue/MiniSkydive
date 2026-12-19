@@ -27,3 +27,20 @@ def test_no_change_to_non_windows_or_host_managed_stream(monkeypatch):
     for stream in (StringIO(), None):
         monkeypatch.setattr(_stdio, "sys", SimpleNamespace(platform="win32", stdout=stream))
         _stdio.configure_windows_stdout()
+
+def test_floating_client_entrypoint_configures_stdout_before_parsing(monkeypatch):
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "windows" / "miniskydive_win.py"
+    spec = importlib.util.spec_from_file_location("miniskydive_win_stdio", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    calls = []
+    monkeypatch.setattr(module, "configure_windows_stdout", lambda: calls.append("stdio"))
+    monkeypatch.setattr(module.sys, "argv", [str(path), "--help"])
+    with pytest.raises(SystemExit) as result:
+        module.main()
+    assert result.value.code == 0
+    assert calls == ["stdio"]
